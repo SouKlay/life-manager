@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Life Manager</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<!-- ===== Tela de login / cadastro ===== -->
+<section id="auth-view" class="auth hidden">
+  <div class="card auth-card">
+    <h1>💰 Life Manager</h1>
+    <p class="muted">Controle seus gastos e realize suas metas.</p>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="login">Entrar</button>
+      <button class="tab" data-tab="register">Criar conta</button>
+    </div>
+
+    <form id="login-form">
+      <label>E-mail <input name="email" type="email" required></label>
+      <label>Senha <input name="password" type="password" required></label>
+      <button class="btn primary" type="submit">Entrar</button>
+    </form>
+
+    <form id="register-form" class="hidden">
+      <label>Nome <input name="name" required></label>
+      <label>E-mail <input name="email" type="email" required></label>
+      <label>Senha (mín. 8 caracteres) <input name="password" type="password" minlength="8" required></label>
+      <button class="btn primary" type="submit">Criar conta</button>
+    </form>
+
+    <p id="auth-error" class="error"></p>
+  </div>
+</section>
+
+<!-- ===== App ===== -->
+<section id="app-view" class="hidden">
+  <header class="topbar">
+    <h1>💰 Life Manager</h1>
+    <div class="month-picker">
+      <button class="btn ghost" id="prev-month">◀</button>
+      <strong id="month-label"></strong>
+      <button class="btn ghost" id="next-month">▶</button>
+    </div>
+    <div class="user">
+      <span id="user-name"></span>
+      <button class="btn ghost" id="logout">Sair</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Cards de resumo -->
+    <div class="stats">
+      <div class="card stat"><span>Receitas</span><strong id="s-income" class="pos"></strong></div>
+      <div class="card stat"><span>Despesas</span><strong id="s-expenses" class="neg"></strong></div>
+      <div class="card stat"><span>Saldo do mês</span><strong id="s-balance"></strong></div>
+      <div class="card stat"><span>Sobrou da renda</span><strong id="s-rate"></strong></div>
+    </div>
+
+    <div id="alerts"></div>
+
+    <div class="grid">
+      <!-- Receitas -->
+      <div class="card">
+        <h2>Receitas</h2>
+        <form id="income-form" class="inline-form">
+          <input name="description" placeholder="Descrição (ex.: Salário)" required>
+          <input name="amount" type="number" step="0.01" min="0.01" placeholder="Valor" required>
+          <input name="category" placeholder="Categoria" value="Salário">
+          <input name="date" type="date" required>
+          <label class="check"><input name="recurring" type="checkbox"> Todo mês</label>
+          <button class="btn primary">Adicionar</button>
+        </form>
+        <ul id="income-list" class="list"></ul>
+      </div>
+
+      <!-- Despesas -->
+      <div class="card">
+        <h2>Despesas</h2>
+        <form id="expense-form" class="inline-form">
+          <input name="description" placeholder="Descrição (ex.: Aluguel)" required>
+          <input name="amount" type="number" step="0.01" min="0.01" placeholder="Valor" required>
+          <input name="category" placeholder="Categoria" list="categories" value="Outros">
+          <input name="date" type="date" required>
+          <label class="check"><input name="recurring" type="checkbox"> Todo mês</label>
+          <label class="check"><input name="paid" type="checkbox"> Já paga</label>
+          <button class="btn primary">Adicionar</button>
+        </form>
+        <datalist id="categories">
+          <option>Moradia</option><option>Alimentação</option><option>Transporte</option>
+          <option>Saúde</option><option>Lazer</option><option>Educação</option><option>Contas</option>
+        </datalist>
+        <div id="category-bars"></div>
+        <ul id="expense-list" class="list"></ul>
+      </div>
+    </div>
+
+    <!-- Metas -->
+    <div class="card">
+      <h2>Metas de vida</h2>
+      <form id="goal-form" class="inline-form">
+        <input name="title" placeholder="Meta (ex.: Viagem)" required>
+        <input name="target_amount" type="number" step="0.01" min="0.01" placeholder="Valor alvo" required>
+        <label class="check">Prazo <input name="deadline" type="date"></label>
+        <select name="priority">
+          <option value="1">Prioridade alta</option>
+          <option value="2" selected>Prioridade média</option>
+          <option value="3">Prioridade baixa</option>
+        </select>
+        <button class="btn primary">Criar meta</button>
+      </form>
+      <div id="goal-list" class="goals"></div>
+    </div>
+  </main>
+</section>
+
+<div id="toast" class="toast hidden"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

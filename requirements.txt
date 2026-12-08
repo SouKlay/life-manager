@@ -1,0 +1,10 @@
+fastapi==0.165.2
+uvicorn[standard]==0.56.0
+SQLAlchemy==2.1.10
+pydantic==2.14.4
+email-validator==2.4.0
+PyJWT==2.15.1
+python-multipart==0.0.34
+# testes
+pytest==9.2.0
+httpx==0.29.0
