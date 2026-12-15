@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .database import Base, engine
-from .routers import goals, summary, transactions, users
+from .routers import calendar, goals, summary, transactions, users
 
 
 @asynccontextmanager
@@ -33,6 +33,8 @@ app.include_router(transactions.incomes_router)
 app.include_router(transactions.expenses_router)
 app.include_router(goals.router)
 app.include_router(summary.router)
+app.include_router(calendar.events_router)
+app.include_router(calendar.calendar_router)
 
 
 STATIC_DIR = Path(__file__).parent / "static"

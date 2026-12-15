@@ -4,7 +4,6 @@ import hmac
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 import jwt
 from fastapi import Depends, HTTPException, status
@@ -12,7 +11,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from . import models
-from .database import get_db
+from .database import PROJECT_ROOT, get_db
 
 ALGORITHM = "HS256"
 TOKEN_EXPIRE_HOURS = int(os.getenv("LIFE_MANAGER_TOKEN_HOURS", "24"))
@@ -24,7 +23,7 @@ def _load_secret_key() -> str:
     env = os.getenv("LIFE_MANAGER_SECRET")
     if env:
         return env
-    path = Path(".secret_key")
+    path = PROJECT_ROOT / ".secret_key"
     if path.exists():
         return path.read_text().strip()
     key = secrets.token_urlsafe(48)

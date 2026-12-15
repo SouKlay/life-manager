@@ -1,4 +1,5 @@
 """Regras de negócio: cálculos de metas e resumo financeiro."""
+import calendar
 from collections import defaultdict
 from datetime import date
 
@@ -6,6 +7,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import models, schemas
+
+
+def brl(value: float) -> str:
+    """Formata como moeda brasileira: 1234.5 -> 'R$ 1.234,50'."""
+    texto = f"{value:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"R$ {texto}"
+
+
+def pct(value: float) -> str:
+    return f"{value:.1f}".replace(".", ",") + "%"
 
 
 # ---------- Utilidades de data ----------
@@ -30,6 +41,49 @@ def occurs_in_month(item_date: date, recurring: bool, year: int, month: int) -> 
     if recurring:
         return month_index(item_date) <= target
     return month_index(item_date) == target
+
+
+def occurrence_date(original: date, year: int, month: int) -> date:
+    """Data de um item recorrente em outro mês, mantendo o dia (31 vira 30/28 quando preciso)."""
+    last_day = calendar.monthrange(year, month)[1]
+    return date(year, month, min(original.day, last_day))
+
+
+# ---------- Pagamento de despesas ----------
+def is_paid(expense: models.Expense, year: int, month: int) -> bool:
+    """Avulsa: usa o campo `paid`. Recorrente: verifica se foi paga naquele mês."""
+    if not expense.recurring:
+        return expense.paid
+    return any(p.year == year and p.month == month for p in expense.payments)
+
+
+def set_paid(db: Session, expense: models.Expense, year: int, month: int, paid: bool) -> None:
+    if not expense.recurring:
+        expense.paid = paid
+        return
+    existing = [p for p in expense.payments if p.year == year and p.month == month]
+    if paid and not existing:
+        expense.payments.append(models.ExpensePayment(year=year, month=month))
+    elif not paid:
+        for p in existing:
+            expense.payments.remove(p)
+
+
+def expense_out(expense: models.Expense, year: int | None = None, month: int | None = None) -> schemas.ExpenseOut:
+    """Converte para a resposta da API com o `paid` certo para o mês pedido."""
+    if year is None or month is None:
+        # sem mês: avulsa usa o próprio mês; recorrente usa o mês atual
+        ref = expense.date if not expense.recurring else date.today()
+        year, month = ref.year, ref.month
+    return schemas.ExpenseOut(
+        id=expense.id,
+        description=expense.description,
+        amount=expense.amount,
+        category=expense.category,
+        date=expense.date,
+        recurring=expense.recurring,
+        paid=is_paid(expense, year, month),
+    )
 
 
 # ---------- Lançamentos do mês ----------
@@ -115,7 +169,7 @@ def monthly_summary(db: Session, user_id: int, year: int, month: int) -> schemas
 
     total_income = round(sum(i.amount for i in incomes), 2)
     total_expenses = round(sum(e.amount for e in expenses), 2)
-    paid = round(sum(e.amount for e in expenses if e.paid), 2)
+    paid = round(sum(e.amount for e in expenses if is_paid(e, year, month)), 2)
     balance = round(total_income - total_expenses, 2)
 
     contributions = db.scalars(
@@ -138,25 +192,36 @@ def monthly_summary(db: Session, user_id: int, year: int, month: int) -> schemas
     if total_income == 0 and total_expenses > 0:
         alerts.append("Você tem despesas mas nenhuma receita cadastrada neste mês.")
     if balance < 0:
-        alerts.append(f"Atenção: você está gastando R$ {-balance:.2f} a mais do que recebe.")
+        alerts.append(f"Atenção: você está gastando {brl(-balance)} a mais do que recebe.")
     elif total_income and savings_rate < 10:
-        alerts.append(f"Sua taxa de sobra está em {savings_rate}%. O ideal é guardar pelo menos 10-20%.")
+        alerts.append(f"Sobrou {pct(savings_rate)} da renda. O ideal é guardar entre 10% e 20%.")
     if total_income:
         for cat in expenses_by_cat:
             share = cat.total / total_income * 100
             if share >= 35:
-                alerts.append(f"'{cat.category}' consome {share:.0f}% da sua renda.")
+                alerts.append(f"{cat.category} consome {share:.0f}% da sua renda.")
     pending = round(total_expenses - paid, 2)
     if pending > 0:
-        alerts.append(f"Há R$ {pending:.2f} em despesas ainda não pagas.")
+        alerts.append(f"Há {brl(pending)} em despesas ainda não pagas.")
     if goals_needed > 0 and goals_needed > balance:
         alerts.append(
-            f"Suas metas pedem R$ {goals_needed:.2f}/mês, mas sobram R$ {balance:.2f}. "
+            f"Suas metas pedem {brl(goals_needed)} por mês, mas sobram {brl(balance)}. "
             "Considere ajustar prazos ou cortar gastos."
         )
+    today = date.today()
+    if (year, month) == (today.year, today.month):
+        from .calendar_service import deadlines  # import local evita import circular
+
+        d = deadlines(db, user_id, days=7, today=today)
+        if d.overdue:
+            alerts.append(f"Você tem {len(d.overdue)} prazo(s) atrasado(s).")
+        for item in d.upcoming:
+            if item.kind == "expense" and item.days_left <= 3:
+                quando = "hoje" if item.days_left == 0 else ("amanhã" if item.days_left == 1 else f"em {item.days_left} dias")
+                alerts.append(f"A conta '{item.title}' ({brl(item.amount)}) vence {quando}.")
     for g in active:
         if g.months_left == 0:
-            alerts.append(f"O prazo da meta '{g.title}' já passou e faltam R$ {g.remaining_amount:.2f}.")
+            alerts.append(f"O prazo da meta '{g.title}' já passou e faltam {brl(g.remaining_amount)}.")
         elif g.on_track is False:
             alerts.append(f"A meta '{g.title}' está atrasada no ritmo atual de aportes.")
 

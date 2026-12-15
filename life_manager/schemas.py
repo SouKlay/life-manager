@@ -1,5 +1,6 @@
 """Formatos de entrada/saída da API (validação com Pydantic)."""
 from datetime import date as Date
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -76,6 +77,68 @@ class ExpenseUpdate(BaseModel):
 class ExpenseOut(ExpenseBase):
     model_config = ConfigDict(from_attributes=True)
     id: int
+
+
+# ---------- Eventos / prazos ----------
+Recurrence = Literal["none", "monthly", "yearly"]
+
+
+class EventBase(BaseModel):
+    title: str = Field(..., min_length=1, max_length=120, examples=["Prova de Banco de Dados"])
+    date: Date = Field(default_factory=Date.today)
+    time: str | None = Field(None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$", examples=["19:30"])
+    category: str = Field("Pessoal", max_length=60, examples=["Estudos"])
+    notes: str | None = None
+    recurrence: Recurrence = Field("none", description="none = uma vez, monthly = todo mês, yearly = todo ano")
+
+
+class EventCreate(EventBase):
+    done: bool = False
+
+
+class EventUpdate(BaseModel):
+    title: str | None = Field(None, min_length=1, max_length=120)
+    date: Date | None = None
+    time: str | None = Field(None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    category: str | None = Field(None, max_length=60)
+    notes: str | None = None
+    recurrence: Recurrence | None = None
+    done: bool | None = None
+
+
+class EventOut(EventBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    done: bool
+
+
+# ---------- Calendário ----------
+ItemKind = Literal["event", "expense", "income", "goal"]
+
+
+class CalendarItem(BaseModel):
+    kind: ItemKind = Field(..., description="event, expense (conta a pagar), income (a receber) ou goal (prazo de meta)")
+    id: int
+    title: str
+    date: Date = Field(..., description="Data desta ocorrência (para recorrentes, a data no mês)")
+    time: str | None = None
+    category: str | None = None
+    amount: float | None = None
+    recurring: bool = False
+    done: bool = Field(..., description="Evento concluído / conta paga / meta concluída")
+    overdue: bool
+    days_left: int = Field(..., description="Dias até a data (negativo = atrasado)")
+
+
+class CalendarMonth(BaseModel):
+    year: int
+    month: int
+    items: list[CalendarItem]
+
+
+class Deadlines(BaseModel):
+    overdue: list[CalendarItem]
+    upcoming: list[CalendarItem]
 
 
 # ---------- Metas ----------

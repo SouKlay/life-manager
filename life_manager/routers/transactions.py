@@ -1,4 +1,6 @@
 """Rotas de receitas e despesas (cada usuário só vê as próprias)."""
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -89,32 +91,53 @@ def delete_income(item_id: int, db: Session = Depends(get_db), user: CurrentUser
 
 
 # ---------- Despesas ----------
+# Em despesas recorrentes (contas fixas), "paga" é controlado mês a mês.
+MonthQuery = Query(None, ge=1, le=12)
+
+
+def _ref_month(expense: models.Expense, year: int | None, month: int | None) -> tuple[int, int]:
+    """Mês a que uma ação de pagamento se refere. Padrão: mês da despesa (avulsa) ou mês atual (fixa)."""
+    if year and month:
+        return year, month
+    ref = date.today() if expense.recurring else expense.date
+    return ref.year, ref.month
+
+
 @expenses_router.post("", response_model=schemas.ExpenseOut, status_code=status.HTTP_201_CREATED)
 def create_expense(
     data: schemas.ExpenseCreate,
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(get_current_user),
 ):
-    return _create(db, models.Expense, data, user)
+    item = models.Expense(**data.model_dump(), user_id=user.id)
+    if item.recurring and data.paid:
+        # conta fixa criada como "paga": vale para o mês de início
+        item.paid = False
+        item.payments.append(models.ExpensePayment(year=data.date.year, month=data.date.month))
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return services.expense_out(item, data.date.year, data.date.month)
 
 
 @expenses_router.get("", response_model=list[schemas.ExpenseOut])
 def list_expenses(
     year: int | None = Query(None, description="Filtra pelo mês (inclui recorrentes)"),
-    month: int | None = Query(None, ge=1, le=12),
+    month: int | None = MonthQuery,
     category: str | None = None,
-    paid: bool | None = None,
+    paid: bool | None = Query(None, description="Com year/month, considera o pagamento daquele mês"),
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(get_current_user),
 ):
     if year and month:
-        items = services.expenses_for_month(db, user.id, year, month)
+        items = [services.expense_out(e, year, month) for e in services.expenses_for_month(db, user.id, year, month)]
     else:
-        items = db.scalars(
+        rows = db.scalars(
             select(models.Expense)
             .where(models.Expense.user_id == user.id)
             .order_by(models.Expense.date.desc())
         ).all()
+        items = [services.expense_out(e) for e in rows]
     if category:
         items = [e for e in items if e.category.lower() == category.lower()]
     if paid is not None:
@@ -133,8 +156,15 @@ def list_expense_categories(db: Session = Depends(get_db), user: CurrentUser = D
 
 
 @expenses_router.get("/{item_id}", response_model=schemas.ExpenseOut)
-def get_expense(item_id: int, db: Session = Depends(get_db), user: CurrentUser = Depends(get_current_user)):
-    return _get_or_404(db, models.Expense, item_id, user)
+def get_expense(
+    item_id: int,
+    year: int | None = None,
+    month: int | None = MonthQuery,
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+):
+    item = _get_or_404(db, models.Expense, item_id, user)
+    return services.expense_out(item, *_ref_month(item, year, month))
 
 
 @expenses_router.patch("/{item_id}", response_model=schemas.ExpenseOut)
@@ -144,17 +174,35 @@ def update_expense(
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(get_current_user),
 ):
-    return _apply_update(db, _get_or_404(db, models.Expense, item_id, user), data)
+    item = _get_or_404(db, models.Expense, item_id, user)
+    changes = data.model_dump(exclude_unset=True)
+    paid = changes.pop("paid", None)
+    for field, value in changes.items():
+        setattr(item, field, value)
+    ref = _ref_month(item, None, None)
+    if paid is not None:
+        services.set_paid(db, item, *ref, paid)
+    db.commit()
+    db.refresh(item)
+    return services.expense_out(item, *ref)
 
 
 @expenses_router.post("/{item_id}/pay", response_model=schemas.ExpenseOut)
-def mark_expense_paid(item_id: int, db: Session = Depends(get_db), user: CurrentUser = Depends(get_current_user)):
-    """Atalho para marcar uma despesa como paga."""
+def mark_expense_paid(
+    item_id: int,
+    year: int | None = Query(None, description="Mês do pagamento (contas fixas). Padrão: mês atual"),
+    month: int | None = MonthQuery,
+    paid: bool = Query(True, description="false para desmarcar"),
+    db: Session = Depends(get_db),
+    user: CurrentUser = Depends(get_current_user),
+):
+    """Marca uma despesa como paga (ou não paga). Em contas fixas, vale só para o mês informado."""
     item = _get_or_404(db, models.Expense, item_id, user)
-    item.paid = True
+    ref = _ref_month(item, year, month)
+    services.set_paid(db, item, *ref, paid)
     db.commit()
     db.refresh(item)
-    return item
+    return services.expense_out(item, *ref)
 
 
 @expenses_router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
