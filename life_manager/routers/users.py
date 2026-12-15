@@ -43,7 +43,7 @@ def me(user: models.User = Depends(auth.get_current_user)):
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
 def delete_account(user: models.User = Depends(auth.get_current_user), db: Session = Depends(get_db)):
     """Apaga a conta e todos os dados do usuário."""
-    for model in (models.Income, models.Expense):
+    for model in (models.Income, models.Expense, models.Event):
         for item in db.scalars(select(model).where(model.user_id == user.id)):
             db.delete(item)
     for goal in db.scalars(select(models.Goal).where(models.Goal.user_id == user.id)):

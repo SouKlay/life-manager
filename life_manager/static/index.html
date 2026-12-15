@@ -4,31 +4,42 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Life Manager</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231f4d3a'/%3E%3Cpath d='M9 8v16h7' stroke='%23f6f3ec' stroke-width='3' fill='none'/%3E%3Cpath d='M18 24V8l4 9 4-9v16' stroke='%23f6f3ec' stroke-width='2.4' fill='none' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 
 <!-- ===== Tela de login / cadastro ===== -->
 <section id="auth-view" class="auth hidden">
-  <div class="card auth-card">
-    <h1>💰 Life Manager</h1>
-    <p class="muted">Controle seus gastos e realize suas metas.</p>
+  <div class="auth-intro">
+    <span class="wordmark">Life Manager</span>
+    <h1>O mês inteiro<br>numa página só.</h1>
+    <p>Quanto entrou, quanto saiu, o que vence esta semana e quanto falta para aquela viagem.</p>
+    <dl class="auth-sample">
+      <div><dt>Salário</dt><dd class="pos">+ 4.000,00</dd></div>
+      <div><dt>Aluguel</dt><dd>− 1.500,00</dd></div>
+      <div><dt>Luz · vence quinta</dt><dd>− 180,00</dd></div>
+      <div class="total"><dt>Sobra</dt><dd>2.320,00</dd></div>
+    </dl>
+  </div>
 
+  <div class="auth-form">
     <div class="tabs">
       <button class="tab active" data-tab="login">Entrar</button>
       <button class="tab" data-tab="register">Criar conta</button>
     </div>
 
     <form id="login-form">
-      <label>E-mail <input name="email" type="email" required></label>
-      <label>Senha <input name="password" type="password" required></label>
+      <label>E-mail <input name="email" type="email" autocomplete="email" required></label>
+      <label>Senha <input name="password" type="password" autocomplete="current-password" required></label>
       <button class="btn primary" type="submit">Entrar</button>
     </form>
 
     <form id="register-form" class="hidden">
-      <label>Nome <input name="name" required></label>
-      <label>E-mail <input name="email" type="email" required></label>
-      <label>Senha (mín. 8 caracteres) <input name="password" type="password" minlength="8" required></label>
+      <label>Nome <input name="name" autocomplete="given-name" required></label>
+      <label>E-mail <input name="email" type="email" autocomplete="email" required></label>
+      <label>Senha <span class="hint">mínimo de 8 caracteres</span>
+        <input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
       <button class="btn primary" type="submit">Criar conta</button>
     </form>
 
@@ -39,54 +50,82 @@
 <!-- ===== App ===== -->
 <section id="app-view" class="hidden">
   <header class="topbar">
-    <h1>💰 Life Manager</h1>
-    <div class="month-picker">
-      <button class="btn ghost" id="prev-month">◀</button>
-      <strong id="month-label"></strong>
-      <button class="btn ghost" id="next-month">▶</button>
-    </div>
-    <div class="user">
-      <span id="user-name"></span>
-      <button class="btn ghost" id="logout">Sair</button>
+    <div class="topbar-inner">
+      <span class="wordmark">Life Manager</span>
+      <nav class="nav">
+        <button class="nav-btn active" data-view="dashboard">Painel</button>
+        <button class="nav-btn" data-view="calendar">Calendário</button>
+      </nav>
+      <div class="user">
+        <span id="user-name"></span>
+        <button class="link" id="logout">Sair</button>
+      </div>
     </div>
   </header>
 
-  <main>
-    <!-- Cards de resumo -->
-    <div class="stats">
-      <div class="card stat"><span>Receitas</span><strong id="s-income" class="pos"></strong></div>
-      <div class="card stat"><span>Despesas</span><strong id="s-expenses" class="neg"></strong></div>
-      <div class="card stat"><span>Saldo do mês</span><strong id="s-balance"></strong></div>
-      <div class="card stat"><span>Sobrou da renda</span><strong id="s-rate"></strong></div>
+  <div class="page-head">
+    <div class="month-picker">
+      <button class="arrow" id="prev-month" aria-label="Mês anterior">
+        <svg viewBox="0 0 20 20" width="18" height="18"><path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+      </button>
+      <h1 id="month-label"></h1>
+      <button class="arrow" id="next-month" aria-label="Próximo mês">
+        <svg viewBox="0 0 20 20" width="18" height="18"><path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <main id="dashboard-view">
+    <!-- Resumo do mês -->
+    <div class="ledger">
+      <div><span>Entrou</span><strong id="s-income"></strong></div>
+      <div><span>Saiu</span><strong id="s-expenses"></strong></div>
+      <div><span>Saldo</span><strong id="s-balance"></strong></div>
+      <div><span>Da renda, sobrou</span><strong id="s-rate"></strong></div>
     </div>
 
-    <div id="alerts"></div>
+    <div class="two-col">
+      <!-- Próximos prazos -->
+      <section class="panel">
+        <header class="panel-head">
+          <h2>Prazos</h2>
+          <button class="link" id="go-calendar">Abrir calendário</button>
+        </header>
+        <div id="deadlines"></div>
+      </section>
 
-    <div class="grid">
+      <!-- Avisos -->
+      <section class="panel notes-panel">
+        <header class="panel-head"><h2>Avisos</h2></header>
+        <ul id="alerts" class="notes"></ul>
+      </section>
+    </div>
+
+    <div class="two-col halves">
       <!-- Receitas -->
-      <div class="card">
-        <h2>Receitas</h2>
-        <form id="income-form" class="inline-form">
-          <input name="description" placeholder="Descrição (ex.: Salário)" required>
-          <input name="amount" type="number" step="0.01" min="0.01" placeholder="Valor" required>
+      <section class="panel">
+        <header class="panel-head"><h2>Receitas</h2></header>
+        <form id="income-form" class="entry-form">
+          <input name="description" placeholder="Descrição" required>
+          <input name="amount" type="number" step="0.01" min="0.01" placeholder="Valor (R$)" required>
           <input name="category" placeholder="Categoria" value="Salário">
           <input name="date" type="date" required>
-          <label class="check"><input name="recurring" type="checkbox"> Todo mês</label>
+          <label class="check"><input name="recurring" type="checkbox"> Repete todo mês</label>
           <button class="btn primary">Adicionar</button>
         </form>
         <ul id="income-list" class="list"></ul>
-      </div>
+      </section>
 
       <!-- Despesas -->
-      <div class="card">
-        <h2>Despesas</h2>
-        <form id="expense-form" class="inline-form">
-          <input name="description" placeholder="Descrição (ex.: Aluguel)" required>
-          <input name="amount" type="number" step="0.01" min="0.01" placeholder="Valor" required>
+      <section class="panel">
+        <header class="panel-head"><h2>Despesas</h2></header>
+        <form id="expense-form" class="entry-form">
+          <input name="description" placeholder="Descrição" required>
+          <input name="amount" type="number" step="0.01" min="0.01" placeholder="Valor (R$)" required>
           <input name="category" placeholder="Categoria" list="categories" value="Outros">
           <input name="date" type="date" required>
-          <label class="check"><input name="recurring" type="checkbox"> Todo mês</label>
-          <label class="check"><input name="paid" type="checkbox"> Já paga</label>
+          <label class="check"><input name="recurring" type="checkbox"> Repete todo mês</label>
+          <label class="check"><input name="paid" type="checkbox"> Já paguei</label>
           <button class="btn primary">Adicionar</button>
         </form>
         <datalist id="categories">
@@ -95,16 +134,16 @@
         </datalist>
         <div id="category-bars"></div>
         <ul id="expense-list" class="list"></ul>
-      </div>
+      </section>
     </div>
 
     <!-- Metas -->
-    <div class="card">
-      <h2>Metas de vida</h2>
-      <form id="goal-form" class="inline-form">
-        <input name="title" placeholder="Meta (ex.: Viagem)" required>
-        <input name="target_amount" type="number" step="0.01" min="0.01" placeholder="Valor alvo" required>
-        <label class="check">Prazo <input name="deadline" type="date"></label>
+    <section class="panel">
+      <header class="panel-head"><h2>Metas</h2></header>
+      <form id="goal-form" class="entry-form">
+        <input name="title" placeholder="O que você quer conquistar?" required>
+        <input name="target_amount" type="number" step="0.01" min="0.01" placeholder="Valor (R$)" required>
+        <label class="inline-label">até <input name="deadline" type="date"></label>
         <select name="priority">
           <option value="1">Prioridade alta</option>
           <option value="2" selected>Prioridade média</option>
@@ -113,6 +152,52 @@
         <button class="btn primary">Criar meta</button>
       </form>
       <div id="goal-list" class="goals"></div>
+    </section>
+  </main>
+
+  <!-- ===== Calendário ===== -->
+  <main id="calendar-view" class="hidden">
+    <div class="calendar-layout">
+      <section class="panel cal-panel">
+        <div class="legend">
+          <span><i class="dot k-event"></i>Compromisso</span>
+          <span><i class="dot k-expense"></i>Conta</span>
+          <span><i class="dot k-income"></i>Receita</span>
+          <span><i class="dot k-goal"></i>Prazo de meta</span>
+        </div>
+        <div class="cal-grid cal-weekdays">
+          <span>dom</span><span>seg</span><span>ter</span><span>qua</span><span>qui</span><span>sex</span><span>sáb</span>
+        </div>
+        <div id="cal-grid" class="cal-grid cal-days"></div>
+      </section>
+
+      <aside class="panel day-panel">
+        <h2 id="day-title"></h2>
+        <ul id="day-items" class="list"></ul>
+
+        <h3>Marcar neste dia</h3>
+        <form id="event-form" class="stack-form">
+          <input name="title" placeholder="Prova, consulta, entrega…" required>
+          <div class="row">
+            <input name="date" type="date" required>
+            <input name="time" type="time">
+          </div>
+          <div class="row">
+            <input name="category" placeholder="Categoria" list="event-categories" value="Pessoal">
+            <select name="recurrence">
+              <option value="none">Uma vez</option>
+              <option value="monthly">Todo mês</option>
+              <option value="yearly">Todo ano</option>
+            </select>
+          </div>
+          <input name="notes" placeholder="Observação (opcional)">
+          <button class="btn primary">Adicionar</button>
+        </form>
+        <datalist id="event-categories">
+          <option>Pessoal</option><option>Estudos</option><option>Trabalho</option>
+          <option>Saúde</option><option>Família</option><option>Contas</option>
+        </datalist>
+      </aside>
     </div>
   </main>
 </section>

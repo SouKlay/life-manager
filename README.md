@@ -25,10 +25,12 @@ O **Life Manager** nasceu como um script em Python no terminal, durante o curso 
 - 🔐 **Cadastro e login** de usuários: cada pessoa só vê os próprios dados
 - 💸 Cadastro de **receitas e despesas**, com data, valor, descrição e categoria
 - 🔁 Lançamentos **fixos** (salário, aluguel...) que se repetem todo mês automaticamente
-- ✅ Controle de despesas **pagas e pendentes**
+- ✅ Controle de despesas **pagas e pendentes**, com contas fixas controladas **mês a mês**
+- 📆 **Calendário** do mês com compromissos, contas a pagar, receitas e prazos de metas
+- ⏰ **Prazos**: compromissos únicos, mensais ou anuais (aniversários), com lista de **atrasados** e **próximos 15 dias**
 - 🎯 **Metas de vida**, mostrando quanto já foi guardado, quanto falta e **quanto guardar por mês** para bater o prazo
 - 📊 **Painel** com saldo do mês, % da renda que sobrou e gastos por categoria
-- ⚠️ **Alertas automáticos** (gastando mais do que ganha, categoria pesando demais, meta atrasada...)
+- ⚠️ **Alertas automáticos** (gastando mais do que ganha, categoria pesando demais, meta atrasada, conta vencendo, prazos atrasados...)
 - 📅 Navegação **mês a mês**
 
 ## 🛠️ Tecnologias
@@ -59,7 +61,8 @@ uvicorn life_manager.main:app --reload
 ```
 
 Abra **http://127.0.0.1:8000**: é o site do Life Manager. Crie sua conta, cadastre receitas,
-despesas e metas, e navegue pelos meses com as setas ◀ ▶.
+despesas e metas, e navegue pelos meses com as setas ◀ ▶. Na aba **Calendário**, clique em um dia
+para ver o que tem nele e adicionar compromissos ou prazos.
 
 Para testar a API diretamente, use **http://127.0.0.1:8000/docs**.
 Os dados ficam salvos em `life_manager.db` (SQLite).
@@ -92,12 +95,18 @@ Em produção, defina a variável de ambiente `LIFE_MANAGER_SECRET`.
 | | `PATCH` / `DELETE /incomes/{id}` | Edita / apaga |
 | Despesas | `POST /expenses` | Cadastra despesa (categoria, data, fixa/recorrente, paga) |
 | | `GET /expenses?year=&month=&category=&paid=` | Lista com filtros |
-| | `POST /expenses/{id}/pay` | Marca como paga |
+| | `POST /expenses/{id}/pay?year=&month=` | Marca como paga (conta fixa: só naquele mês; `paid=false` desmarca) |
 | | `GET /expenses/categories` | Categorias usadas |
 | Metas | `POST /goals` | Cria meta (valor alvo, prazo, prioridade 1-3) |
 | | `GET /goals` | Lista com progresso, quanto falta e **quanto guardar por mês** |
 | | `POST /goals/{id}/contributions` | Guarda dinheiro na meta (valor negativo = retirada) |
 | | `GET /goals/{id}` | Detalhes + histórico de aportes |
+| Eventos | `POST /events` | Cria compromisso/prazo (data, hora, categoria, `recurrence`: `none`, `monthly` ou `yearly`) |
+| | `GET /events?done=&category=` | Lista |
+| | `PATCH` / `DELETE /events/{id}` | Edita / apaga |
+| | `POST /events/{id}/done` | Marca como concluído (`done=false` desfaz) |
+| Calendário | `GET /calendar?year=&month=` | Tudo do mês: eventos, contas, receitas e prazos de metas |
+| | `GET /calendar/deadlines?days=30` | Prazos **atrasados** e os que vencem nos próximos dias |
 | Resumo | `GET /summary?year=&month=` | Receitas, despesas, saldo, % de sobra, gastos por categoria e **alertas** |
 | | `GET /history?months=6` | Receitas x despesas dos últimos meses |
 | | `GET /dashboard` | Tudo de uma vez |
@@ -107,12 +116,16 @@ Em produção, defina a variável de ambiente `LIFE_MANAGER_SECRET`.
 - "'Moradia' consome 75% da sua renda."
 - "Suas metas pedem R$ 900.00/mês, mas sobram R$ 500.00."
 - "A meta 'Viagem' está atrasada no ritmo atual de aportes."
+- "A conta 'Luz' (R$ 180.00) vence em 2 dias."
+- "Você tem 3 prazo(s) atrasado(s)."
 
 ## 🗄️ Modelo de dados
 
 - **User**: id, name, email, password_hash, created_at
 - **Income** (receita): id, user_id, description, amount, category, date, recurring
 - **Expense** (despesa): id, user_id, description, amount, category, date, recurring, paid
+- **ExpensePayment** (pagamento de conta fixa): id, expense_id, year, month
+- **Event** (compromisso/prazo): id, user_id, title, date, time, category, notes, recurrence, done
 - **Goal** (meta): id, user_id, title, description, target_amount, deadline, priority, created_at
 - **Contribution** (aporte em meta): id, goal_id, amount, date, note
 
@@ -130,6 +143,7 @@ python -m pytest
 - [x] Login e separação de dados por usuário
 - [x] Interface web com cadastro e listagem de movimentações
 - [x] Painel com saldo e gastos por categoria
+- [x] Calendário e prazos
 - [ ] Diagrama do banco (DER)
 - [ ] Gráficos no painel
 - [ ] Publicação online
@@ -145,16 +159,14 @@ life-manager/
 │   ├── models.py        # tabelas (User, Income, Expense, Goal, Contribution)
 │   ├── schemas.py       # validação de entrada/saída
 │   ├── services.py      # cálculos: resumo do mês, progresso das metas, alertas
+│   ├── calendar_service.py  # calendário, recorrências e prazos
 │   ├── routers/         # rotas HTTP
 │   └── static/          # site (index.html, style.css, app.js)
-├── tests/test_api.py
+├── tests/               # test_api.py, test_calendar.py
 ├── prototipo/
 │   └── life_manager.py  # primeira versão, em terminal
 └── requirements.txt
 ```
-
-> Observação: em despesas recorrentes, o campo `paid` vale para o lançamento como um todo
-> (não é controlado mês a mês).
 
 ## 👤 Autor
 
