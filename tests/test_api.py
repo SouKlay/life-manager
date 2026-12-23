@@ -140,3 +140,15 @@ def test_delete_account(anon):
     assert anon.delete("/auth/me", headers=h).status_code == 204
     assert anon.get("/auth/me", headers=h).status_code == 401
     assert anon.post("/auth/login", data={"username": "sair@exemplo.com", "password": "senhaforte123"}).status_code == 401
+
+
+def test_token_of_deleted_account_never_opens_another_account(anon):
+    """O SQLite pode reaproveitar o id: o token antigo não pode valer para a conta nova."""
+    old = register_and_login(anon, "antiga@exemplo.com")
+    old_id = anon.get("/auth/me", headers=old).json()["id"]
+    assert anon.delete("/auth/me", headers=old).status_code == 204
+
+    new = register_and_login(anon, "nova@exemplo.com")
+    assert anon.get("/auth/me", headers=new).json()["id"] == old_id  # o id se repetiu
+    assert anon.get("/auth/me", headers=old).status_code == 401
+    assert anon.get("/incomes", headers=old).status_code == 401
