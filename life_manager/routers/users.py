@@ -32,7 +32,7 @@ def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get
             detail="E-mail ou senha incorretos",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return schemas.Token(access_token=auth.create_access_token(user.id))
+    return schemas.Token(access_token=auth.create_access_token(user))
 
 
 @router.get("/me", response_model=schemas.UserOut)

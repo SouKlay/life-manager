@@ -53,9 +53,22 @@ def verify_password(password: str, stored: str) -> bool:
 
 
 # ---------- Tokens ----------
-def create_access_token(user_id: int) -> str:
+def account_fingerprint(user: models.User) -> str:
+    """Marca única da conta, que vai dentro do token.
+
+    Só o id não basta: o SQLite pode reaproveitar o id de uma conta apagada.
+    O hash da senha tem um sal aleatório, então nunca se repete entre contas.
+    """
+    return hmac.new(SECRET_KEY.encode(), user.password_hash.encode(), hashlib.sha256).hexdigest()
+
+
+def create_access_token(user: models.User) -> str:
     expire = datetime.now(timezone.utc) + timedelta(hours=TOKEN_EXPIRE_HOURS)
-    return jwt.encode({"sub": str(user_id), "exp": expire}, SECRET_KEY, algorithm=ALGORITHM)
+    return jwt.encode(
+        {"sub": str(user.id), "fp": account_fingerprint(user), "exp": expire},
+        SECRET_KEY,
+        algorithm=ALGORITHM,
+    )
 
 
 def get_current_user(
@@ -70,9 +83,10 @@ def get_current_user(
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         user_id = int(payload["sub"])
+        fingerprint = str(payload["fp"])
     except (jwt.PyJWTError, KeyError, ValueError):
         raise unauthorized
     user = db.get(models.User, user_id)
-    if not user:
+    if not user or not hmac.compare_digest(fingerprint.encode(), account_fingerprint(user).encode()):
         raise unauthorized
     return user
